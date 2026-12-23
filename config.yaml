@@ -1,0 +1,25 @@
+# Any provider with an OpenAI-compatible API can be added here.
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+
+# Clients ask for a route name. Its targets are tried in order.
+# Prices are USD per million tokens at list price, checked in December 2026.
+# They estimate what usage would cost on a paid plan; free-tier calls cost nothing.
+routes:
+  fast:
+    - {provider: groq, model: openai/gpt-oss-20b, input_price: 0.17, output_price: 0.36}
+    - {provider: gemini, model: gemini-3.5-flash-lite, input_price: 0.30, output_price: 2.50}
+  smart:
+    # Gemini 3.8 Flash doubles to 1.50 / 7.50 on January 1, 2027.
+    - {provider: gemini, model: gemini-3.8-flash, input_price: 0.75, output_price: 3.75}
+    - {provider: groq, model: openai/gpt-oss-20b, input_price: 0.17, output_price: 0.36}
+
+requests_per_minute: 60   # per client
+cache_ttl_seconds: 3600
+failures_before_cooldown: 3
+cooldown_seconds: 30
