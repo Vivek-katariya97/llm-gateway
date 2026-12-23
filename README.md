@@ -124,6 +124,7 @@ The tests use fake providers, so they need no keys. The API tests run against bo
 ```
 
 ## Limitations
+- Tested with fake providers so far. Live calls to Groq and Gemini have not been verified yet.
 - Costs use the list prices in `config.yaml`, which have to be updated by hand.
 - The cache needs an exact match. It does not recognise the same question in different words.
 - Streamed answers are not cached.
