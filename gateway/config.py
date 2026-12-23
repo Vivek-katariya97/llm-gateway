@@ -12,6 +12,7 @@ class ProviderConfig(BaseModel):
     base_url: str
     api_key_env: str
     timeout_seconds: float = 60
+    needs_thought_signature: bool = False
 
 
 class Target(BaseModel):

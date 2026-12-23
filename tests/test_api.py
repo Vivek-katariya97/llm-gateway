@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from gateway.providers import add_thought_signatures
 from tests.conftest import ANSWER, sse
 
 CHAT = "/v1/chat/completions"
@@ -113,6 +114,20 @@ def test_rate_limit_is_per_client(client, monkeypatch):
     assert client.post(CHAT, json=ask(), headers={"Authorization": "Bearer key-b"}).status_code == 200
     now[0] += 45
     assert client.post(CHAT, json=ask()).status_code == 200
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_tool_calls_can_move_to_gemini(client, upstream, stream):
+    client.app.state.router.providers["backup"]._prepare = add_thought_signatures
+    upstream.primary = httpx.Response(500)
+    upstream.backup = sse({"choices": []}) if stream else upstream.backup
+    signed = {"id": "b", "extra_content": {"google": {"thought_signature": "real"}}}
+    history = [{"role": "user", "content": "hi"},
+               {"role": "assistant", "content": None, "tool_calls": [{"id": "a"}, signed]}]
+    assert client.post(CHAT, json=ask(stream=stream, messages=history)).status_code == 200
+    first, second = (sent["messages"][1]["tool_calls"] for _, sent, _ in upstream.calls)
+    assert first == [{"id": "a"}, signed]  # other providers get the conversation unchanged
+    assert second[0]["extra_content"]["google"]["thought_signature"] and second[1] == signed
 
 
 def test_counts_hidden_thinking_tokens(client, upstream):

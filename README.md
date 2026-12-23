@@ -57,6 +57,7 @@ Response headers show what happened: `X-Gateway-Target` (the model that answered
 - **Fall back only when it can help.** Timeouts, rate limits, server errors, bad keys and missing models move to the next provider. An invalid request is returned straight away, because every provider would reject it.
 - **Failing providers get a rest.** After 3 failures, or as soon as a provider sends `Retry-After`, it is skipped for a while, so users do not wait on something that is known to be down.
 - **Streams never switch models midway.** Fallback works until the first chunk arrives. After that, the client gets an error rather than half of one answer joined to half of another.
+- **Tool calls survive a switch to Gemini.** Gemini rejects a conversation whose earlier tool calls lack its own signature, so a fallback in the middle of an agent's task would fail. The gateway fills in a placeholder. I found this by testing live.
 - **Only `temperature: 0` is cached.** Other requests are asking for variety. Cache entries are also separate for each client, so one client's answer never reaches another.
 - **Redis problems do not cause an outage.** Requests continue without caching or limits, and the error is logged. The trade-off is that limits are not enforced during that time.
 - **Prompts are not logged.** Usage records hold tokens, cost and timing only. Cached answers do stay in Redis until they expire.
@@ -72,6 +73,10 @@ Measured on a laptop (Intel i3-1115G4, 8 GB RAM) with a fake provider that alway
 | Gateway cache hit | 63 ms | 80 ms | 162 |
 
 The gateway adds about 9 ms at the median. The client, gateway and fake provider all share the same laptop, so a separate server should do better. Reproduce it with `python -m scripts.benchmark`; no API keys are needed.
+
+## Checked with live providers
+
+Tested in December 2026 with Groq (`openai/gpt-oss-20b`) and Gemini (`gemini-3.5-flash-lite`): normal and streamed answers, fallback in both directions with a deliberately invalid key, and a tool call started on one provider and finished on the other. `gemini-3.8-flash` returned 503 (unavailable) when I tried it, so that model is not confirmed yet.
 
 ## Run it
 
@@ -124,7 +129,6 @@ The tests use fake providers, so they need no keys. The API tests run against bo
 ```
 
 ## Limitations
-- Tested with fake providers so far. Live calls to Groq and Gemini have not been verified yet.
 - Costs use the list prices in `config.yaml`, which have to be updated by hand.
 - The cache needs an exact match. It does not recognise the same question in different words.
 - Streamed answers are not cached.

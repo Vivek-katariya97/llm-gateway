@@ -6,6 +6,7 @@ providers:
   gemini:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     api_key_env: GEMINI_API_KEY
+    needs_thought_signature: true   # so conversations with tool calls can move to Gemini
 
 # Clients ask for a route name. Its targets are tried in order.
 # Prices are USD per million tokens at list price, checked in December 2026.

@@ -23,6 +23,18 @@ class ProviderError(Exception):
         return self.status in FALLBACK_STATUSES
 
 
+def add_thought_signatures(payload: dict) -> dict:
+    """Gemini rejects earlier tool calls without its signature. They have none when another
+    provider made the call or the client library dropped it, so send the placeholder Google accepts instead."""
+    placeholder = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+    messages = [
+        {**m, "tool_calls": [{"extra_content": placeholder, **call} for call in m["tool_calls"]]}
+        if m.get("tool_calls") else m
+        for m in payload["messages"]
+    ]
+    return {**payload, "messages": messages}
+
+
 class Provider:
     def __init__(self, name: str, config: ProviderConfig, api_key: str, client: httpx.AsyncClient):
         self.name = name
@@ -30,11 +42,12 @@ class Provider:
         self.timeout = httpx.Timeout(config.timeout_seconds, connect=5)
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self._client = client
+        self._prepare = add_thought_signatures if config.needs_thought_signature else lambda payload: payload
 
     async def complete(self, model: str, payload: dict) -> dict:
         try:
             response = await self._client.post(
-                self.url, json={**payload, "model": model}, headers=self._headers, timeout=self.timeout
+                self.url, json={**self._prepare(payload), "model": model}, headers=self._headers, timeout=self.timeout
             )
         except httpx.HTTPError as e:
             raise ProviderError(f"{self.name}: {type(e).__name__}") from e
@@ -48,7 +61,7 @@ class Provider:
 
     async def stream(self, model: str, payload: dict) -> AsyncIterator[dict]:
         """Yield parsed chunks. The last one usually carries token usage."""
-        body = {**payload, "model": model, "stream": True, "stream_options": {"include_usage": True}}
+        body = {**self._prepare(payload), "model": model, "stream": True, "stream_options": {"include_usage": True}}
         try:
             async with self._client.stream(
                 "POST", self.url, json=body, headers=self._headers, timeout=self.timeout
